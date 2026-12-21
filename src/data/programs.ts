@@ -297,11 +297,11 @@ export const PROGRAMS: TrainingProgram[] = [
     id: 'modified',
     name: 'الجدول المعدّل',
     nameEn: 'Modified hybrid split',
-    description: 'نفس تمارين الـ PDF بالظبط وبنفس الترتيب، مع ٣ تبديلات أمان للمبتدئين: الـ RDL، وضغط الكتف على السميث، والـ T-bar بصدر مسنود.',
+    description: 'نفس تمارين الـ PDF وبنفس الترتيب، مع إضافة Face pull للكتف الخلفي في يوم ١ و٥، و٣ تبديلات أمان للمبتدئين: الـ RDL، وضغط الكتف على السميث، والـ T-bar بصدر مسنود.',
     stats: [
       { label: 'تقسيمة الأسبوع', value: '٥ تدريب + ٢ راحة', sub: 'الراحة في اليوم ٤ واليوم ٧' },
       { label: 'التكرار الأسبوعي', value: '٢× لكل عضلة', sub: 'المعدل المثالي للتضخيم', tone: 'amber' },
-      { label: 'التمارين', value: 'مطابقة للـ PDF', sub: 'من غير تمارين زيادة، و٣ تبديلات أمان بس', tone: 'emerald' },
+      { label: 'التمارين', value: 'PDF + Face pull', sub: 'إضافة كتف خلفي (يوم ١ و٥) + ٣ تبديلات أمان', tone: 'emerald' },
     ],
     days: WORKOUT_DAYS,
   },

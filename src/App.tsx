@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -34,6 +35,7 @@ import {
   resolveVariant,
 } from './components/ExerciseMotionPlayer';
 import { StretchCard } from './components/StretchCard';
+import { MobilitySection } from './components/MobilitySection';
 import { RestTimerBar } from './components/RestTimerBar';
 import { SafeImage } from './components/SafeImage';
 import { NutritionCalculator } from './components/NutritionCalculator';
@@ -41,7 +43,7 @@ import { NutritionCalculator } from './components/NutritionCalculator';
 type FilterMode = 'all' | 'new' | 'caution';
 
 const SECTION_HEADERS: Record<'main' | 'stretch', { title: string; note: string; tone: string }> = {
-  main: { title: 'التمرين', note: 'تمارين الـ PDF', tone: 'text-amber-600 dark:text-amber-400' },
+  main: { title: 'التمرين', note: 'التمارين الأساسية', tone: 'text-amber-600 dark:text-amber-400' },
   stretch: { title: 'إطالات بعد التمرين', note: '٣٠ ثانية لكل إطالة، بعد الكارديو', tone: 'text-sky-600 dark:text-sky-400' },
 };
 
@@ -49,6 +51,7 @@ const STORAGE_KEY = 'hypertrophy_completed_sets_v1';
 const THEME_KEY = 'hypertrophy_theme_v1';
 const PROGRAM_KEY = 'hypertrophy_program_v1';
 const VARIANTS_KEY = 'hypertrophy_variants_v1';
+const MOBILITY_STORAGE_KEY = 'hypertrophy_mobility_v1';
 const DESKTOP_QUERY = '(min-width: 1024px)';
 
 function readJson<T>(key: string, fallback: T): T {
@@ -130,6 +133,11 @@ export default function App() {
     readJson(STORAGE_KEY, {})
   );
 
+  // Completed mobility moves per program+day: { [`${programId}-d${dayNumber}`]: string[] }
+  const [completedMobility, setCompletedMobility] = useState<Record<string, string[]>>(() =>
+    readJson(MOBILITY_STORAGE_KEY, {})
+  );
+
   // Active rest / stretch timer state
   const [timerState, setTimerState] = useState<{
     active: boolean;
@@ -161,6 +169,10 @@ export default function App() {
   useEffect(() => writeStorage(STORAGE_KEY, JSON.stringify(completedSets)), [completedSets]);
   useEffect(() => writeStorage(VARIANTS_KEY, JSON.stringify(variants)), [variants]);
   useEffect(() => writeStorage(PROGRAM_KEY, programId), [programId]);
+  useEffect(
+    () => writeStorage(MOBILITY_STORAGE_KEY, JSON.stringify(completedMobility)),
+    [completedMobility]
+  );
 
   const currentDay = useMemo(
     () => days.find((d) => d.dayNumber === selectedDayNum) || days[0],
@@ -236,6 +248,27 @@ export default function App() {
         ? existing.filter((i) => i !== setIndex)
         : [...existing, setIndex];
       return { ...prev, [exerciseId]: updated };
+    });
+  };
+
+  const mobilityDayKey = `${program.id}-d${currentDay.dayNumber}`;
+  const currentMobilityDone = completedMobility[mobilityDayKey] || [];
+
+  const handleToggleMobility = (moveId: string) => {
+    setCompletedMobility((prev) => {
+      const existing = prev[mobilityDayKey] || [];
+      const updated = existing.includes(moveId)
+        ? existing.filter((id) => id !== moveId)
+        : [...existing, moveId];
+      return { ...prev, [mobilityDayKey]: updated };
+    });
+  };
+
+  const handleResetMobility = () => {
+    setCompletedMobility((prev) => {
+      const next = { ...prev };
+      delete next[mobilityDayKey];
+      return next;
     });
   };
 
@@ -608,8 +641,18 @@ export default function App() {
             {/* Left/Right in RTL: Exercise Schedule List */}
             <div className="lg:col-span-7 space-y-3">
               {currentDay.restNote && (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                  {currentDay.restNote}
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                    {currentDay.restNote}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => scrollToId('mobility-routine')}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                    <span>روتين الحركة والليونة</span>
+                  </button>
                 </div>
               )}
 
@@ -889,6 +932,16 @@ export default function App() {
               </div>
             )}
           </div>
+
+          {/* Separate Section directly below the selected day's exercises & cardio */}
+          <MobilitySection
+            programName={program.name}
+            day={currentDay}
+            doneMoveIds={currentMobilityDone}
+            onToggleMove={handleToggleMobility}
+            onResetDay={handleResetMobility}
+            onStartTimer={handleStartTimer}
+          />
         </section>
 
         {/* Section 1 & 2: المميزات والعيوب */}
@@ -1083,53 +1136,54 @@ export default function App() {
             </div>
           </div>
 
-          {/* Static Stretches Table with 30s Timer */}
-          <div>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                بعد التمرين (إطالات ثابتة — ٣٠ ثانية × مرتين لكل عضلة)
-              </h3>
-              <button
-                type="button"
-                onClick={() => handleStartTimer(30, 'إطالة ثابتة (٣٠ ثانية)')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap min-h-[38px]"
-              >
-                <Timer className="w-4 h-4" />
-                <span>تشغيل مؤقت ٣٠ ثانية للإطالة</span>
-              </button>
-            </div>
+          {/* Static Stretches Table with 30s Timer (only shown when populated) */}
+          {STATIC_STRETCHES.length > 0 && (
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  بعد التمرين (إطالات ثابتة — ٣٠ ثانية × مرتين لكل عضلة)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => handleStartTimer(30, 'إطالة ثابتة (٣٠ ثانية)')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold transition-colors whitespace-nowrap min-h-[38px]"
+                >
+                  <Timer className="w-4 h-4" />
+                  <span>تشغيل مؤقت ٣٠ ثانية للإطالة</span>
+                </button>
+              </div>
 
-            <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
-              دوس على الفيديو عشان يكبر ملء الشاشة.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {STATIC_STRETCHES.map((st) => (
-                <StretchCard
-                  key={st.muscle}
-                  muscle={st.muscle}
-                  stretch={st.stretch}
-                  videoUrl={st.videoUrl}
-                  posterUrl={st.posterUrl}
-                  youtubeUrl={st.youtubeUrl}
-                  onStartTimer={() => handleStartTimer(30, `إطالة ${st.muscle}`)}
-                />
-              ))}
-            </div>
-
-            <div className="mt-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-slate-700 dark:text-slate-200">
-                <strong className="text-slate-900 dark:text-white">في أيام الراحة:</strong> اعمل ١٠ دقايق Mobility للجسم كله لتحسين حركة المفاصل.
+              <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+                دوس على الفيديو عشان يكبر ملء الشاشة.
               </p>
-              <a
-                href="https://www.youtube.com/results?search_query=full+body+mobility+routine+10+minutes"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-red-500" />
-                <span>فيديو Mobility ١٠ دقايق</span>
-              </a>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {STATIC_STRETCHES.map((st) => (
+                  <StretchCard
+                    key={st.muscle}
+                    muscle={st.muscle}
+                    stretch={st.stretch}
+                    videoUrl={st.videoUrl}
+                    posterUrl={st.posterUrl}
+                    youtubeUrl={st.youtubeUrl}
+                    onStartTimer={() => handleStartTimer(30, `إطالة ${st.muscle}`)}
+                  />
+                ))}
+              </div>
             </div>
+          )}
+
+          <div className="mt-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-slate-700 dark:text-slate-200">
+              <strong className="text-slate-900 dark:text-white">في أيام الراحة:</strong> اعمل روتين الحركة والليونة (٨-١٠ دقايق) لتحسين حركة المفاصل.
+            </p>
+            <button
+              type="button"
+              onClick={() => scrollToId('mobility-routine')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap"
+            >
+              <ArrowDown className="w-3.5 h-3.5 text-emerald-500" />
+              <span>روتين الحركة والليونة</span>
+            </button>
           </div>
         </section>
 

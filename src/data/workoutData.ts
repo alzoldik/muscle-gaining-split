@@ -100,12 +100,15 @@ export interface ExerciseItem {
   phases: [string, string, string]; // [Eccentric/Stretch, Pause, Concentric/Squeeze]
 }
 
+export type DayFocus = 'pull' | 'push' | 'upper' | 'legs';
+
 export interface WorkoutDay {
   dayNumber: number;
   dayLabel: string;
   title: string;
   subtitle: string;
   isRestDay: boolean;
+  focus?: DayFocus;
   restNote?: string;
   coverImage: string;
   coverAlt: string;
@@ -143,15 +146,16 @@ export const MUSCLE_LABELS: Record<MuscleZone, string> = {
 
 /*
  * The modified program follows the coach's PDF ("Shadad split 2.0 optimized") exercise for exercise,
- * in the same order, with the same warm-up sets, working sets, reps and rest.
- * Only three things differ, all for beginner safety:
+ * in the same order, with the same warm-up sets, working sets, reps and rest, plus:
  *   1. RDLs  ->  45° back extension (glute & hamstring focus)
  *   2. Smith incline shoulder press  ->  seated DB shoulder press with back support
- *   3. Free-weight / compound lifts stop 1-2 reps short of failure (RIR 1-2) instead of 1-0.
+ *   3. Free-weight / compound lifts and lateral raises stop 1-2 reps short of failure (RIR 1-2) instead of 1-0.
+ *   4. Face pull added on days 1 and 5 (3 × 12-15, RIR 1-2) for rear-delt balance and shoulder health.
  */
 const R_2_3 = { restSeconds: 150, restLabel: '٢-٣ دقائق' };
 const R_15_2 = { restSeconds: 105, restLabel: '١.٥-٢ دقيقة' };
 const R_1_2 = { restSeconds: 90, restLabel: '١-٢ دقيقة' };
+const R_60_90 = { restSeconds: 75, restLabel: '٦٠-٩٠ث' };
 
 /* ---------------- Reusable movement definitions (same exercise on several days) ---------------- */
 
@@ -190,9 +194,45 @@ const WIDE_PULLDOWN = {
     'اسحب الكوعين لتحت ناحية وسطك وصدرك مرفوع',
     'متتمرجحش بضهرك؛ اطلع بالبار ببطء في ٢-٣ ثواني',
     'نزّل البار لحد أعلى صدرك، مش ورا رقبتك',
+    'راسك على استقامة ضهرك، متزقّش دقنك لقدام',
   ],
   tempoLabel: 'سحب ١ث · ثبات ١ث · صعود ٣ث',
   phases: ['إطالة كاملة لفوق', 'ثبات مع شد المجنص', 'سحب لأعلى الصدر'] as [string, string, string],
+};
+
+const FACE_PULL = {
+  name: 'Face pull',
+  nameAr: 'فيس بول بالحبل',
+  youtubeUrl: 'https://www.youtube.com/results?search_query=face+pull+form',
+  videoUrl: 'src/assets/videos/cable-standing-rear-delt-row--6fx.mp4',
+  posterUrl: 'src/assets/posters/cable-standing-rear-delt-row--6fx.jpg',
+  motion: 'face_pull' as MotionPattern,
+  primaryMuscles: ['rear_delt', 'upper_back'] as MuscleZone[],
+  secondaryMuscles: [] as MuscleZone[],
+  difficulty: 2 as Level,
+  risk: 1 as Level,
+  cues: [
+    'اسحب الحبل ناحية جبهتك ولف ساعدك لبرا',
+    'الكوع على مستوى الكتف أو أعلى سنة',
+    'بيحمي الكفة المدورة (Rotator cuff)',
+  ],
+  tempoLabel: 'سحب ١ث · ثبات ١-٢ث · رجوع ٢ث',
+  phases: ['مد الدراع لقدام', 'الكوع بمستوى الكتف', 'سحب مع لف الكتف لبرا'] as [string, string, string],
+};
+
+const MODIFIED_FACE_PULL = {
+  ...FACE_PULL,
+  sets: '3',
+  workingSetsCount: 3,
+  reps: '12-15',
+  rir: '1-2',
+  ...R_60_90,
+  isNew: true,
+  cues: [
+    'اسحب الحبل ناحية جبهتك ولف ساعدك لبرا',
+    'الكوع على مستوى الكتف',
+    'وزن خفيف ومتحكم فيه، ده تمرين لصحة الكتف مش للتقل',
+  ],
 };
 
 const ROPE_PUSHDOWN = {
@@ -301,9 +341,6 @@ const DB_SHOULDER_PRESS = {
 
 /* ---------------- Stretches after the workout: shown inside each training day ---------------- */
 
-/** Which muscles the day trains, so the stretches match it. */
-export type DayFocus = 'pull' | 'push' | 'upper' | 'legs';
-
 type RoutineDef = Omit<
   ExerciseItem,
   'id' | 'kind' | 'workingSetsCount' | 'rir' | 'videoUrl' | 'posterUrl' | 'difficulty' | 'risk' | 'motion'
@@ -410,6 +447,7 @@ export function withStretches(day: WorkoutDay, focus: DayFocus, idPrefix: string
   if (day.isRestDay) return day;
   return {
     ...day,
+    focus,
     estimatedMinutes: day.estimatedMinutes + 4,
     exercises: [...day.exercises, ...STRETCHES[focus].map((r) => toItem(idPrefix, r))],
   };
@@ -422,11 +460,11 @@ const PDF_DAYS: WorkoutDay[] = [
     dayNumber: 1,
     dayLabel: 'يوم ١',
     title: 'ضهر وكتف',
-    subtitle: 'نفس تمارين يوم ١ في الـ PDF وبنفس الترتيب: كتف جانبي، عرض الضهر، ترابيس، سُمك، وبطن',
+    subtitle: 'تمارين يوم ١ في الـ PDF + إضافة Face pull للكتف الخلفي: عرض الضهر، ترابيس، سُمك، كتف، وبطن',
     isRestDay: false,
     coverImage: IMAGES_BY_FOCUS.pull,
     coverAlt: 'جهاز السحب العلوي للكابل وبار واسع في صالة تدريب حديثة',
-    estimatedMinutes: 60,
+    estimatedMinutes: 66,
     exercises: [
       {
         id: 'd1-cable-y-raises',
@@ -490,6 +528,7 @@ const PDF_DAYS: WorkoutDay[] = [
           'دراعك مفرود على الآخر؛ الحركة من لوح الكتف بس',
           'اضغط لوحي الكتف ناحية العمود الفقري من غير ما تثني الكوع',
           'وزن متوسط بيحمي الرقبة وبيخلي الانقباض أوضح',
+          'وقّف المجموعة أول ما كتفك يطلع ناحية ودنك',
         ],
         tempoLabel: 'ضم ١ث · ثبات ١ث · فرد ٢ث',
         phases: ['فتح لوحي الكتف', 'عصر نص الضهر', 'ضم لوحي الكتف لورا'],
@@ -530,6 +569,10 @@ const PDF_DAYS: WorkoutDay[] = [
         phases: ['إطالة كاملة للمجنص', 'زاوية الكوع ثابتة', 'سحب القوس للوسط'],
       },
       {
+        id: 'd1-face-pull',
+        ...MODIFIED_FACE_PULL,
+      },
+      {
         id: 'd1-db-lateral-raises',
         name: 'DB lateral raises',
         nameAr: 'رفرفة جانبي بالدمبل',
@@ -537,7 +580,7 @@ const PDF_DAYS: WorkoutDay[] = [
         sets: '2',
         workingSetsCount: 2,
         reps: '8-10',
-        rir: '1-0',
+        rir: '1-2',
         ...R_2_3,
         youtubeUrl: 'https://www.youtube.com/results?search_query=dumbbell+lateral+raise+form',
         videoUrl: 'src/assets/videos/lateral-raise-96.mp4',
@@ -551,6 +594,7 @@ const PDF_DAYS: WorkoutDay[] = [
           'ارفع الدمبل مايل لقدام سنة (حوالي ٣٠ درجة)',
           'الكوع هو اللي يقود الحركة مش الرسغ، لحد مستوى الكتف',
           'انزل ببطء ومتريّحش الدمبل على رجلك',
+          'وقّف المجموعة أول ما كتفك يطلع ناحية ودنك',
         ],
         tempoLabel: 'رفع ١ث · نزول ٢-٣ث',
         phases: ['شد مستمر تحت', 'من غير مرجحة', 'رفع لمستوى الكتف'],
@@ -746,6 +790,7 @@ const PDF_DAYS: WorkoutDay[] = [
           'دراعك العلوي ثابت جنب راسك بزاوية مريحة',
           'خلي الساعد ينزل لآخره عشان الرأس الطويل ياخد إطالة',
           'افرد بهدوء من غير ما الكوع يفتح لبرا',
+          'راسك على استقامة ضهرك، متزقّش دقنك لقدام',
         ],
         tempoLabel: 'نزول ٣ث · فرد ١ث',
         phases: ['إطالة ورا الراس', 'الدراع العلوي ثابت', 'فرد كامل لقدام وفوق'],
@@ -897,7 +942,7 @@ const PDF_DAYS: WorkoutDay[] = [
         sets: '2',
         workingSetsCount: 2,
         reps: '6-10',
-        rir: '1-0',
+        rir: '1-2',
         ...R_15_2,
         youtubeUrl: 'https://www.youtube.com/results?search_query=cable+lateral+raise+form',
         videoUrl: 'src/assets/videos/cable-one-arm-lateral-raise-64s.mp4',
@@ -911,6 +956,7 @@ const PDF_DAYS: WorkoutDay[] = [
           'W.H يعني البكرة على مستوى رسغك (Wrist Height)',
           'ارفع دراعك لبرا وسيب مسافة بين كتفك وودنك',
           'انزل ببطء والشد مستمر',
+          'وقّف المجموعة أول ما كتفك يطلع ناحية ودنك',
         ],
         tempoLabel: 'رفع ١ث · نزول ٢-٣ث',
         phases: ['شد مستمر قدام الجسم', 'الجذع ثابت', 'رفع لمستوى الكتف'],
@@ -962,7 +1008,7 @@ const PDF_DAYS: WorkoutDay[] = [
     title: 'راحة واستشفاء 🛌',
     subtitle: 'يوم راحة بعد ٣ أيام ورا بعض، زي الـ PDF بالظبط',
     isRestDay: true,
-    restNote: 'في أيام الراحة: اعمل ١٠ دقايق Mobility للجسم كله لتحسين مرونة المفاصل وتسريع الاستشفاء.',
+    restNote: 'في أيام الراحة: اعمل روتين الحركة والليونة بالأسفل (٨-١٠ دقايق) لتحسين مرونة المفاصل وتسريع الاستشفاء.',
     coverImage: IMAGES_BY_FOCUS.recovery,
     coverAlt: 'سجادة تمرين وأحزمة مقاومة وعصا مرونة في مساحة هادئة مضاءة بنور طبيعي',
     estimatedMinutes: 15,
@@ -999,11 +1045,11 @@ const PDF_DAYS: WorkoutDay[] = [
     dayNumber: 5,
     dayLabel: 'يوم ٥',
     title: 'جزء علوي (Upper)',
-    subtitle: 'يوم ٤ في الـ PDF: ضهر وصدر وكتف ودراعات. ضغط الكتف على السميث اتبدّل بالدمبل جالس عشان الكتف',
+    subtitle: 'يوم ٤ في الـ PDF: ضهر وصدر وكتف ودراعات. ضغط الكتف على السميث اتبدّل بالدمبل جالس واتضاف Face pull للكتف الخلفي',
     isRestDay: false,
     coverImage: IMAGES_BY_FOCUS.push,
     coverAlt: 'منطقة تدريب الجزء العلوي مع بنش وأوزان حرة',
-    estimatedMinutes: 65,
+    estimatedMinutes: 71,
     exercises: [
       {
         id: 'd5-t-bar-row',
@@ -1091,6 +1137,10 @@ const PDF_DAYS: WorkoutDay[] = [
         phases: ['إطالة لقدام وضهرك مفرود', 'الجذع ثابت', 'سحب لتحت البطن'],
       },
       {
+        id: 'd5-face-pull',
+        ...MODIFIED_FACE_PULL,
+      },
+      {
         id: 'd5-lateral-machine',
         name: 'Lateral raises machine',
         nameAr: 'جهاز الرفرفة الجانبي',
@@ -1098,7 +1148,7 @@ const PDF_DAYS: WorkoutDay[] = [
         sets: '3',
         workingSetsCount: 3,
         reps: '10-12',
-        rir: '1-0',
+        rir: '1-2',
         ...R_15_2,
         youtubeUrl: 'https://www.youtube.com/results?search_query=lateral+raise+machine+form',
         videoUrl: 'src/assets/videos/lever-lateral-raise-0a.mp4',
@@ -1112,6 +1162,7 @@ const PDF_DAYS: WorkoutDay[] = [
           'ادفع بدراعك في المخدات مش بإيدك بس',
           'كتافك لتحت بعيد عن ودانك',
           'المقاومة مستمرة طول الحركة',
+          'وقّف المجموعة أول ما كتفك يطلع ناحية ودنك',
         ],
         tempoLabel: 'رفع ١ث · ثبات ١ث · نزول ٢ث',
         phases: ['شد مستمر تحت', 'الكتف لتحت', 'رفع لمستوى الكتف'],
@@ -1333,7 +1384,7 @@ const PDF_DAYS: WorkoutDay[] = [
     title: 'راحة، أو مشي ٣٠ دقيقة 🛌',
     subtitle: 'استشفاء خفيف قبل ما الدورة تبدأ من جديد',
     isRestDay: true,
-    restNote: 'ممكن راحة تامة أو مشي خفيف ٣٠ دقيقة + ١٠ دقائق Mobility للجسم كله.',
+    restNote: 'ممكن راحة تامة أو مشي خفيف ٣٠ دقيقة، ومعاه روتين الحركة والليونة بالأسفل (٨-١٠ دقايق).',
     coverImage: IMAGES_BY_FOCUS.recovery,
     coverAlt: 'مساحة استشفاء هادئة للتمدد والمشي الخفيف',
     estimatedMinutes: 30,
@@ -1454,28 +1505,12 @@ export const EXTRA_EXERCISES: ExerciseItem[] = [
   },
   {
     id: 'x-face-pull',
-    name: 'Face pull',
-    nameAr: 'فيس بول بالحبل',
+    ...FACE_PULL,
     sets: '2',
     workingSetsCount: 2,
     reps: '12-15',
     rir: '1',
     ...R_1_2,
-    youtubeUrl: 'https://www.youtube.com/results?search_query=face+pull+form',
-    videoUrl: 'src/assets/videos/cable-standing-rear-delt-row--6fx.mp4',
-    posterUrl: 'src/assets/posters/cable-standing-rear-delt-row--6fx.jpg',
-    motion: 'face_pull',
-    primaryMuscles: ['rear_delt', 'upper_back'],
-    secondaryMuscles: [],
-    difficulty: 2,
-    risk: 1,
-    cues: [
-      'اسحب الحبل ناحية جبهتك ولف ساعدك لبرا',
-      'الكوع على مستوى الكتف أو أعلى سنة',
-      'بيحمي الكفة المدورة (Rotator cuff)',
-    ],
-    tempoLabel: 'سحب ١ث · ثبات ١-٢ث · رجوع ٢ث',
-    phases: ['مد الدراع لقدام', 'الكوع بمستوى الكتف', 'سحب مع لف الكتف لبرا'],
   },
   {
     id: 'x-lat-pulldown',
@@ -1596,6 +1631,11 @@ export const SCHEDULE_CONS = [
     issue: 'مفيش إحماء حركي ولا إطالات',
     details: 'الـ PDF فيه مجموعات إحماء بأوزان خفيفة بس، مفيش تسخين للمفاصل قبلها',
     fixApplied: 'اتضاف بروتوكول إحماء حركي قبل التمرين وإطالات بعده (برا الجدول، مش تمارين زيادة)',
+  },
+  {
+    issue: 'مفيش تمرين للكتف الخلفي',
+    details: 'الجدول فيه ضغط صدر وكتف أمامي ورفرفة كتير، ومفيش ولا تمرين للكتف الخلفي أو لف الكتف لبره، وده بيخلي الكتف يتسحب لقدام',
+    fixApplied: 'اتضاف Face pull ٣ مجموعات × ١٢-١٥ في يوم ١ ويوم ٥',
   },
 ];
 
